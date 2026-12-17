@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "surfaceos"
+version = "1.0.0"
+description = "Write-once physical & representational AI/computing SDK by Primorial Systems: Anti-Clumped {2,3} RoPE, Primorial SSMs, 0%-drop INT4 Kerr-Beckmann MoE, Gauge-Folded INT4 KV-caches, and 24-port DtN Schur operators across software (Python/NumPy/PyTorch) and UMA metasurface hardware."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.9"
+authors = [
+  { name = "Sebastian Schepis", email = "sschepis@gmail.com" },
+  { name = "Primorial Systems", email = "sschepis@gmail.com" },
+]
+keywords = [
+  "ai",
+  "quantization",
+  "int4",
+  "moe",
+  "rope",
+  "state-space-models",
+  "physical-computing",
+  "metasurface",
+  "schur-complement",
+  "primorial",
+]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Science/Research",
+  "License :: OSI Approved :: Apache Software License",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+  "Topic :: Scientific/Engineering :: Physics",
+]
+dependencies = []
+
+[project.optional-dependencies]
+numpy = ["numpy>=1.22"]
+torch = ["torch>=2.0"]
+hardware = ["pyserial>=3.5"]
+all = ["numpy>=1.22", "torch>=2.0", "pyserial>=3.5"]
+
+[project.urls]
+Homepage = "https://primorialsystems.com"
+Documentation = "https://primorialsystems.com/#sdk"
+Workbench = "https://primorialsystems.com/workbench"
+Repository = "https://github.com/primorial-systems/surfaceos"
+"Hardware Starter" = "https://github.com/primorial-systems/uma-hardware-starter"
+
+[project.scripts]
+surfaceos-doctor = "surfaceos.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

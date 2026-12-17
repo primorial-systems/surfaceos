@@ -1,0 +1,81 @@
+# `surfaceos` (`primorial`) — Write-Once Physical & Representational AI SDK
+
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
+[![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-emerald.svg)](https://www.python.org/)
+[![Zero Dependencies](https://img.shields.io/badge/Core_Dependencies-Zero-gold.svg)](./pyproject.toml)
+
+**`surfaceos`** (also importable as **`primorial`**) is the open-core Python & hardware library from [**Primorial Systems**](https://primorialsystems.com). It implements the **Substrate Cost & Representational Compression Principle**:
+
+> Whenever a physical wave, topological, or admittance computer computes via an inherent structural compression mechanism ($\Gamma_{\text{comp}}(N) > \kappa_{\text{emul}}(N)$), running its compressed operator in software on commodity digital silicon beats conventional digital algorithms on that exact same silicon (`$0` custom BOM)—while the exact same Python code drives physical **Primorial `UMA` Computational Surfaces** over USB-Serial whenever interacting directly with real-world RF, ultrasonic, impedance, or microfluidic fields.
+
+---
+
+## Installation
+
+```bash
+# Install directly from GitHub (zero required dependencies!)
+pip install git+https://github.com/primorial-systems/surfaceos.git
+
+# Or install with optional NumPy, PyTorch, and USB-Serial hardware extras:
+pip install "surfaceos[all] @ git+https://github.com/primorial-systems/surfaceos.git"
+
+# Or download the prebuilt wheel / source archive from:
+# https://primorialsystems.com/#sdk
+```
+
+Verify your runtime backends and attached `UMA` hardware at any time:
+```bash
+surfaceos-doctor
+```
+
+---
+
+## Write-Once Quickstart: Software Silicon (`$0` BOM) $\leftrightarrow$ `UMA` Physical Hardware
+
+```python
+import primorial as pri  # or: import surfaceos as sos
+
+# 1. Unified ExecutionContext ("auto" selects representational software for digital data
+#    and physical USB / Digital-Twin transport for physical surface workloads)
+ctx_sw = pri.ExecutionContext(backend="auto", modality="digital", dofs=2048)
+ctx_hw = pri.ExecutionContext(backend="hardware:uma64")  # USB-Serial UMA-64 (auto-twin fallback)
+
+# 2. Write-Once 2D Dirichlet-to-Neumann (DtN) Schur & Kron Resistance Operator
+dtn_sw = pri.DtNSchurLayer2D(n_grid=8, p_ports=16, context=ctx_sw)
+dtn_hw = pri.DtNSchurLayer2D(n_grid=8, p_ports=16, context=ctx_hw)
+print("Kron R_eff (Software vs Hardware Twin):",
+      dtn_sw.kron_effective_resistance(0, 8),
+      dtn_hw.kron_effective_resistance(0, 8))
+
+# 3. Drop-In Low-Bit LLM & Sequence Upgrades (Zero Extra Runtime FLOPs)
+rope_1d = pri.DiophantineRoPE1D(head_dim=64)            # {2,3}+Golden anti-clumped 1D RoPE
+rope_3d = pri.PrimeRootVideoRoPE3D(head_dim=36)         # [sqrt3,sqrt5,sqrt7]+{2,3} 3D Video RoPE
+ssm     = pri.PrimorialRingSSM(primes=(2, 3, 5, 7, 11, 13))  # 41 floats -> 30,030-token CRT horizon!
+moe     = pri.KerrBeckmannMoERouter(num_experts=8, top_k=2, quantize_logits_int4=True)  # 0.0% drops!
+kv      = pri.GaugeFoldedINT4KVCache(head_dim=16, rope_commuting_pairs=True)            # 100% sink-immune
+```
+
+---
+
+## Open-Core (`surfaceos`) vs. `SurfaceOS-Enterprise` (`surfaceos_pro`)
+
+Primorial Systems maintains a clear two-tier architecture matching our open scientific corpus (*Communications I–IX*) and commercial/defense systems:
+
+| Capability Area | **`surfaceos` Open-Core (`Apache-2.0`, This Repo)** | **`SurfaceOS-Enterprise` (`surfaceos_pro`, Commercial / NDA)** |
+| :--- | :--- | :--- |
+| **Write-Once HAL & Hardware** | `ExecutionContext` (`auto`, `python`, `numpy`, `torch`, `hardware:usb`, `hardware:twin`), `SubstrateAdvisor`, `Day-1 5×5` & `UMA-64` Serial Driver | `64 GSa/s` On-Die Chiplet Driver, Automated `Super-Q` Backplane Trim, Closed-Loop First-Law Calorimetry Controller, `UMA-169` Multi-Board 3D Cube Bus |
+| **Low-Bit Quantization & PDEs** | `INT4`/`INT8` Flash & $\Delta\Sigma$ Slices, `32-BOP` `MX-W4A4Linear`, `RoPE`-Commuting `GaugeFoldedINT4KVCache` | **`INT4 → 10⁻¹² FP64` Certified Scientific PDE Notay-FCG Co-Processor**, `DataMUX-F1` `[3,5,7]` 3-PDE Bus, **`W4A4G4` Nonlinear Training Engine** |
+| **Sequence, `SSM` & `RoPE`** | `DiophantineRoPE1D` (`{2,3}`+Golden), `PrimeRootVideoRoPE3D`, `PrimorialRingSSM` (`6.47B` CRT horizon), `PrimorialLinearAttention`, `DivisorHasseEmbedding` | **Non-Abelian `[3,5,7]` Artin $\mathcal{B}_3$ Clutched Braid `SSM`** (`TC^0`-breaking state tracking) & `+24 dB` Off-Lattice Spectral-Silence Glitch Filter |
+| **`MoE` Routing & Test-Time Search** | Single-Node `0.0%`-Drop `INT4` `KerrBeckmannMoERouter` + Live GPU-Outage Rerouting | **Multi-Node `EP=16` Two-Tier NIC+FFN InfiniBand Optimizer (`7.0×` traffic cut)**, **Murray ($\mu=4/3$) Dynamic Rank Morphogenesis**, **Latent Token-Tree Aharonov–Bohm Homotopy `MCTS` & Counterexample Vortex Nucleation** |
+| **Diffusion, GNNs & Continual Editing** | Foundational Operator-Split `DarkTrapOptimizer` & `Chiral108GraphLayer` | **`2-Hop` Waveguide Kempe Discrete Diffusion & `2.96×` Chiral Speculative Decoder**, **Port-$\Sigma$ Multi-Agent Rogue Quarantine**, **`{2,3}`-Transparent `[5,7,11]` Homeostatic Model Knowledge Editor (`0%` syntax forgetting)** |
+| **Implicit Layers, Self-Healing, 3D & Quantum** | 2D `DtNSchurLayer2D`, `ReciprocalWaveLayer2D` (`Wave-XOR`), 2D `PlaquetteVortexRegister2D` (`36%` noise plateau) | **Theorem 1 `128×`-Memory-Cut `INT8` Implicit `DEQ` Trainer**, **Live `50%`-Dead Weight Self-Healing & Murray Angiogenesis**, **4D Mirror-Free Time-Refraction**, **Passive-Pedestal $\mathcal{PT}$ $\text{EP}_2/\text{EP}_3$ (`+459×` SNR) Heads**, **`2-Bit` 3D Hopfion Pointer Machine**, **`24`-Skin Occluded 3D `DtN` World Model & `19:1` 3D Faraday Peeling**, **`4 K` `[2,3,5,7]` Qutrit / $108^\circ$ JJA Engine** |
+
+When `surfaceos-enterprise` is installed in an authorized environment, `surfaceos` discovers it automatically (`sos.has_enterprise() == True`) with zero code changes. For Enterprise licensing, `UMA-169` Developer Workstations, or SBIR/Defense teaming, visit **[primorialsystems.com](https://primorialsystems.com/#contact)**.
+
+---
+
+## Running Tests
+
+```bash
+PYTHONPATH=src python3 -m unittest discover -s tests -v
+```
