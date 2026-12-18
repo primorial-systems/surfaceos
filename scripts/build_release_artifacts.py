@@ -17,7 +17,7 @@ import zipfile
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 DIST_INFO = f"surfaceos-{VERSION}.dist-info"
 
 
@@ -53,7 +53,7 @@ def build_all(out_dir: Path) -> None:
 
     wheel_meta = (
         "Wheel-Version: 1.0\n"
-        "Generator: surfaceos-release-builder (1.0.0)\n"
+        f"Generator: surfaceos-release-builder ({VERSION})\n"
         "Root-Is-Purelib: true\n"
         "Tag: py3-none-any\n"
     ).encode("utf-8")
@@ -61,6 +61,8 @@ def build_all(out_dir: Path) -> None:
     entry_points_txt = (
         "[console_scripts]\n"
         "surfaceos-doctor = surfaceos.cli:main\n"
+        "primorial-llm = surfaceos.llm.cli:main\n"
+        "surfaceos-llm = surfaceos.llm.cli:main\n"
     ).encode("utf-8")
 
     src_root = REPO_ROOT / "src"

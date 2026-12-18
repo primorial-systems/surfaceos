@@ -9,7 +9,7 @@ Program once against `ExecutionContext` and run seamlessly on commodity CPUs/GPU
 
 from __future__ import annotations
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 from .enterprise import (
     EnterpriseFeatureError,

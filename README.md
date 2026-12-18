@@ -57,6 +57,30 @@ kv      = pri.GaugeFoldedINT4KVCache(head_dim=16, rope_commuting_pairs=True)    
 
 ---
 
+## `primorial-llm` (`surfaceos.llm`) — Open-Core Pretrained LLM & GGUF Optimizer (`v1.1.0`)
+
+`surfaceos` `v1.1.0` includes our zero-shot post-training LLM surgery CLI (`primorial-llm` / `surfaceos-llm`) and standalone scripts (`scripts/optimize_hf_model.py`, `scripts/upload_to_huggingface.py`, `scripts/optimize_gguf_lmstudio.py`) for **HuggingFace / PyTorch** (`331M` to `32.8B` parameters) and **LM Studio / `llama.cpp` GGUF v3**:
+
+```bash
+# 1. Inspect activation outliers, t=0 BOS Attention Sinks, and Key skew on any HuggingFace model
+primorial-llm inspect TinyLlama/TinyLlama-1.1B-Chat-v1.0
+
+# 2. Export a standalone .safetensors 32-BOP MX-W4A4 + RoPE Q/K Gauge HuggingFace Hub package
+primorial-llm export-hf TinyLlama/TinyLlama-1.1B-Chat-v1.0 -o ./TinyLlama-1.1B-Primorial-MX-W4A4
+
+# 3. Upload directly to HuggingFace Hub
+primorial-llm upload-hf ./TinyLlama-1.1B-Primorial-MX-W4A4 --repo-id lonestar108/TinyLlama-1.1B-Chat-Primorial-MX-W4A4
+
+# 4. Optimize an LM Studio / llama.cpp GGUF v3 model (lossless QK-Norm M-RoPE gauge + Q8_0->Q4_K)
+primorial-llm optimize-gguf ~/.cache/lm-studio/models/.../model.gguf -o ~/.cache/lm-studio/models/Primorial-Systems/model-optimized
+```
+
+Pre-optimized open-weight checkpoint on HuggingFace Hub:
+- **[`lonestar108/TinyLlama-1.1B-Chat-Primorial-MX-W4A4`](https://huggingface.co/lonestar108/TinyLlama-1.1B-Chat-Primorial-MX-W4A4)** (`771 MB` `.safetensors`, `2.72×` smaller than `FP16`, `32 BOPs/MAC = 8×` BOP cut, `+0.085` ΔPPL).
+- Standalone Preprint Paper: [`docs/papers/Capacity_Matched_MX_W4A4_and_RoPE_Gauge_LLM_Optimization.md`](./docs/papers/Capacity_Matched_MX_W4A4_and_RoPE_Gauge_LLM_Optimization.md) (`.tex` / `.pdf`).
+
+---
+
 ## Open-Core (`surfaceos`) vs. `SurfaceOS-Enterprise` (`surfaceos_pro`)
 
 Primorial Systems maintains a clear two-tier architecture matching our open scientific corpus (*Communications I–IX*) and commercial/defense systems:

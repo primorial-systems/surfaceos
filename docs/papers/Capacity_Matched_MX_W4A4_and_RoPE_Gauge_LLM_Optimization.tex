@@ -1,0 +1,107 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{array}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!70!black,
+  urlcolor=blue!70!black,
+  citecolor=blue!70!black
+}
+
+\newtheorem{theorem}{Theorem}
+
+\title{\textbf{Capacity-Matched Microscaling W4A4, Offline RoPE-Commuting KV Gauge Surgery, and Pairwise-Coprime Ring SSM Hybridization:\\
+\large Zero-Shot Post-Training LLM Compression from 331M to 35B Parameters}}
+
+\author{
+  \textbf{Sebastian Schepis}\\
+  Primorial Systems, Inc.\\
+  \texttt{sschepis@gmail.com} $\cdot$ \url{https://primorialsystems.com}\\
+  \small Open-Source SDK (\texttt{Apache-2.0}): \url{https://github.com/primorial-systems/surfaceos}\\
+  \small Reference Checkpoint: \url{https://huggingface.co/lonestar108/TinyLlama-1.1B-Chat-Primorial-MX-W4A4}
+}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Compressing both weights and activations of pretrained Large Language Models (LLMs) to 4-bit integers (\texttt{W4A4}, $16$--$32$ bit-operations per multiply-accumulate vs.\ $256$~BOPs in \texttt{FP16} and $64$~BOPs in \texttt{W8A8}) without retraining is obstructed by two emergent pathologies: (i)~heavy-tailed activation outlier channels reaching $4{,}140\times$ in $1.1\text{B}$-scale models and $42{,}709\times$ in $32.8\text{B}$-scale frontier reasoning models, which overflow single-slice \texttt{INT4} dynamic range even after symmetric \texttt{SmoothQuant} ($\alpha=1/2$) migration; and (ii)~$t=0$ Beginning-of-Sequence (BOS) Attention Sinks coupled with $78\times$--$538\times$ per-channel Key skew (including inside \texttt{FP32} pre-rotary \texttt{QK-Norm} vectors of hybrid \texttt{M-RoPE} models), which collapse \texttt{INT4} KV-cache retrieval to $0.0\%$.
+
+We introduce three hardware-honest post-training transformations requiring \textbf{zero full-model gradient updates}: (1)~\textbf{Capacity-Matched 32-BOP Microscaling \texttt{MX-W4A4}} ($\alpha^*=1/3$), pairing $1$ packed \texttt{uint8} block-32 \texttt{INT4} weight slice with $2$ causal residual ($\Delta\Sigma$) \texttt{INT4} activation slices ($8.0\times$ fewer BOPs than \texttt{FP16}, $0.5\times$ of \texttt{W8A8}); (2)~\textbf{Zero-FLOP Offline $SO(2)$ \texttt{RoPE} \& \texttt{M-RoPE} Commuting \texttt{Q/K} Gauge Surgery} ($1.00000000$ pre-quantization cosine at $0$ runtime FLOPs); and (3)~\textbf{Layer-Wise $\mathcal{O}(1)$ Pairwise-Coprime Primorial Ring \texttt{SSM} Hybridization} ($\text{LCM}=223{,}092{,}870$ tokens, $0$ KV bytes, $7.52\times$ $128\text{k}$-context KV shrink). Across four HuggingFace model families ($331\text{M}$ \texttt{OPT-350M}, $774\text{M}$ \texttt{GPT-2 Large}, $1.10\text{B}$ \texttt{TinyLlama-1.1B}, and $32.76\text{B}$ \texttt{Qwen/QwQ-32B} streamed in $<4\text{ GB}$ RAM on official \texttt{WikiText-2}) plus native \texttt{GGUF v3} surgery on \texttt{Qwen4-35B-A3B}, \texttt{Primorial MX-W4A4} shrinks \texttt{Qwen/QwQ-32B} from $61.03\text{ GB}$ to $19.26\text{ GB}$ ($3.17\times$, single-$24\text{ GB}$-GPU fit) at \texttt{WikiText-2} perplexity \textbf{16.950} ($+0.707$ vs.\ \texttt{FP16} $16.243$)---achieving \textbf{166.5$\times$ lower perplexity than \texttt{SmoothQuant W4A4}} ($2{,}822.73$) while restoring \texttt{INT4} KV multi-needle recall from $0.0\%$ to \textbf{96.7\%}.
+\end{abstract}
+
+\section{Introduction and Related Work}
+While weight-only 4-bit quantization (\texttt{GPTQ}~\cite{frantar2023gptq}, \texttt{AWQ}~\cite{lin2024awq}) reduces weight memory traffic by dequantizing back to \texttt{FP16} prior to $256$-BOP matrix multiplications, true \texttt{W4A4} (\texttt{INT4}$\times$\texttt{INT4}) execution quantizes both operands to signed 4-bit codes $q \in \{-7,\dots,+7\}$ ($L_4 = 7$, $15$ levels). \texttt{SmoothQuant}~\cite{xiao2023smoothquant} migrates per-channel activation maxima $a_j = \max_t |X_{t,j}|$ onto weight column maxima $w_j = \max_i |W_{i,j}|$ via $s_j = (a_j/w_j)^\alpha$ with symmetric $\alpha = 0.5$. Under \texttt{W8A8} ($L_8 = 127$), $\rho = 4{,}000$ yields $\sqrt{4{,}000}\approx 63.2 < 127$. Under \texttt{W4A4} ($L_4 = 7$), however, our calibration of \texttt{Qwen/QwQ-32B} uncovers $\rho_{\max} = 42{,}709.1\times$, so $\sqrt{42{,}709.1} \approx 206.7 \gg 7$, starving bulk 4-bit step sizes and collapsing \texttt{WikiText-2} perplexity to $2{,}822.73$. Rotation methods (\texttt{QuaRot}~\cite{ashkboos2024quarot}, \texttt{SpinQuant}~\cite{liu2024spinquant}) disperse outliers via Walsh--Hadamard transforms at the cost of online Hadamard matrix multiplications at every layer. Here we achieve near-\texttt{FP16} fidelity at $32$~BOPs/MAC ($0.5\times$ \texttt{W8A8}) with \emph{zero} online rotation matrices and \emph{zero} gradient updates.
+
+\section{Capacity-Matched 32-BOP Microscaling MX-W4A4 ($\alpha^* = 1/3$)}
+
+\begin{theorem}[Asymmetric Minimax Outlier Exponent $\alpha^* = 1/3$]
+Let $Y = X W^\top$ be evaluated with $S_W = 1$ block-scaled signed \texttt{INT4} weight slice (packed $2$ nibbles per \texttt{uint8}, group size $G = 32$ with \texttt{FP16} microscale) and $S_A = 2$ causal block-floating residual ($\Delta\Sigma$) \texttt{INT4} activation slices:
+\begin{equation}
+  X^{(0)} = Q_{4,G}(X_{\mathrm{bal}}), \qquad X^{(1)} = Q_{4,G}\!\left(X_{\mathrm{bal}} - X^{(0)}\right), \qquad \widehat{X}_{\mathrm{bal}} = X^{(0)} + X^{(1)}.
+\end{equation}
+Then total MAC bit-operations equal $\mathrm{BOPs} = 16\, S_W S_A = 32$ ($8.0\times$ below \texttt{FP16}, $2.0\times$ below \texttt{W8A8}) while static weight storage remains $4.50$ effective bits/weight. Because $2$-slice residual activation quantization scales worst-case distortion as $L_4^{-2}$ ($15^2 = 225$ effective levels) whereas $1$-slice weight quantization scales as $L_4^{-1}$, minimizing first-order output perturbation with respect to $s_j = (a_j/w_j)^\alpha$ yields the asymmetric minimax exponent
+\begin{equation}
+  \alpha^* = \frac{S_W}{S_W + S_A} = \frac{1}{3}.
+\end{equation}
+\end{theorem}
+
+Under $\alpha^*=1/3$, a $42{,}709\times$ frontier outlier incurs weight factor $(42{,}709)^{1/3} \approx 34.96$ (isolated inside a single $32$-channel microscale) and residual activation factor $(42{,}709)^{2/3} \approx 1{,}222$, cleanly resolved across two $15$-level slices ($1{,}222 / 225 \approx 5.43 < 7$).
+
+\section{Zero-FLOP Offline $SO(2)$ RoPE \& M-RoPE Commuting Q/K Gauge}
+
+\begin{theorem}[Offline Rotary and Partial-M-RoPE Gauge Invariance]
+In Grouped-Query Attention with $H_q$ query heads, $H_{kv}$ KV heads ($r = H_q/H_{kv}$), and head dimension $D$:
+\begin{enumerate}
+  \item \textbf{Full-\texttt{RoPE} GQA (\texttt{Llama}, \texttt{Mistral}, \texttt{Qwen2}):} Let $g_{h,j} = \sqrt{\frac{1}{2}(\sigma_{h,j}^2 + \sigma_{h,j+D/2}^2)}$ be the post-sink ($t \ge 2$) calibration Key RMS on \texttt{NeoX} rotary plane $\mathcal{P}_j = \{j, j + D/2\}$, forming $G_{K,h} = \mathrm{diag}(g_h, g_h)$. Because scalar multiples of $I_2$ commute with every $R_{t,\theta_j} \in SO(2)$, folding $W_{K,h} \leftarrow G_{K,h}^{-1} W_{K,h}$ and $W_{Q,hr+m} \leftarrow G_{K,h} W_{Q,hr+m}$ offline satisfies $(R_{t_q,\theta}\widetilde{Q}_{t_q})^\top (R_{t_k,\theta}\widetilde{K}_{t_k}) = (R_{t_q,\theta}Q_{t_q})^\top (R_{t_k,\theta}K_{t_k})$ identically at $0$ runtime FLOPs.
+  \item \textbf{Partial-\texttt{M-RoPE} with Pre-Rotary \texttt{QK-Norm} (\texttt{Qwen4} \texttt{qwen4exp}):} Where per-head \texttt{FP32} scale vectors $w_q, w_k \in \mathbb{R}^D$ ($D=256$) precede partial rotation on $[0, R)$ ($R=64$), 4-tuple isotropy across $\{2j, 2j+1, 2j+R/2, 2j+1+R/2\}$ commutes simultaneously with both \texttt{NeoX} and adjacent $SO(2)$ strides, while coordinate-wise gauges on unrotated $[R, D)$ ($75\%$ of $D$) flatten $w_k[d] \leftarrow w_k[d]/g_d$, $w_q[d] \leftarrow w_q[d]g_d$ with $<10^{-6}$ \texttt{FP32} drift.
+\end{enumerate}
+\end{theorem}
+
+\section{Pairwise-Coprime Primorial Ring SSM Hybridization}
+
+\begin{theorem}[Multiplicative CRT Horizon in $\mathcal{O}(1)$ Ring Memory]
+A causal bank of $K$ damped ring resonators $y_k[t] = \gamma_k y_k[t-p_k] + u_{\mathrm{sel}}[t-p_k]$ with pairwise-coprime lags $\mathcal{P}_{\mathrm{prim}} = (1,2,3,5,7,11,13,17,19,23)$ achieves Chinese Remainder Theorem (\texttt{CRT}) fundamental period $\prod_{k=1}^K p_k = 223{,}092{,}870$ tokens in $\mathcal{O}(\sum p_k)$ fixed state memory ($0$ KV-cache bytes), dominating matched-memory even harmonic banks $(2,4,\dots,20)$ ($\mathrm{LCM}=5{,}040$, blind to odd lags).
+\end{theorem}
+
+\section{Empirical Results Across Five Pretrained Architectures}
+
+\begin{table}[ht]
+\centering
+\small
+\caption{Zero-shot (\texttt{0} gradient steps) \texttt{W4A4} compression across four HuggingFace architectures. Smaller Size, BOPs, and PPL ($\downarrow$) are better; larger Top-1 and Cosine ($\uparrow$) are better.}
+\vspace{4pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Pretrained Model} & \textbf{Max Outlier} & \textbf{FP16 Size / PPL} & \textbf{Naive W4A4} & \textbf{SmoothQuant} & \textbf{Primorial MX-W4A4} & \textbf{Top-1 / Cos} \\
+\midrule
+\texttt{Qwen/QwQ-32B} ($32.76\text{B}$) & $42{,}709.1\times$ & $61.03\text{G} / 16.24$ & $291{,}746.6$ & $2{,}822.73$ & $\mathbf{19.26\textbf{G}\,(3.17\times) / 16.95}$ & $\mathbf{75.1\% / 0.9163}$ \\
+\texttt{TinyLlama-1.1B} ($1.10\text{B}$) & $4{,}140.3\times$ & $2{,}098\text{M} / 6.46$ & $185{,}512.2$ & $313.34$ & $\mathbf{770.7\textbf{M}\,(2.72\times) / 6.54}$ & $\mathbf{90.7\% / 0.9879}$ \\
+\texttt{gpt2-large} ($774\text{M}$) & $30.0\times$ & $1{,}476\text{M} / 15.18$ & $29{,}256.4$ & $2{,}401.78$ & $\mathbf{506.6\textbf{M}\,(2.91\times) / 15.43}$ & $\mathbf{89.5\% / 0.9985}$ \\
+\texttt{facebook/opt-350m} ($331\text{M}$) & $20.7\times$ & $631.7\text{M} / 31.01$ & $14{,}741.4$ & $4{,}294.75$ & $\mathbf{216.7\textbf{M}\,(2.92\times) / 34.96}$ & $\mathbf{84.6\% / 0.9775}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Offline \texttt{Q/K} Gauge \& Multi-Needle \texttt{INT4} KV Retrieval ($3.78\times$ KV Shrink):} Pre-quantization \texttt{FP32} cosine equals $1.00000000$ on \texttt{Qwen/QwQ-32B} and $1.00000012$ on \texttt{TinyLlama-1.1B}. Under $40\times$ Key skew and $t=0$ BOS sinks, Per-Tensor and Unfolded Per-Token \texttt{INT4} KV score $0.0\%$ on \texttt{TinyLlama-1.1B} and \texttt{OPT-350M}, whereas \texttt{Primorial} Gauge-Folded \texttt{INT4} \texttt{DynamicCache} restores \textbf{96.7\%} (\texttt{TinyLlama-1.1B}), \textbf{91.7\%} (\texttt{gpt2-large}), and \textbf{50.0\%} ($100\%$ of \texttt{FP16} parity on \texttt{OPT-350M}).
+  \item \textbf{Stage 3 $50\%$ KV $\to \mathcal{O}(1)$ Primorial Ring SSM Hybridization (\texttt{WikiText-2}):} Replacing $11/22$ layers of \texttt{TinyLlama-1.1B} ($75$ layer-wise steps, $0$ full-model BPTT) shrinks weights $2.88\times$ ($727.4\text{ MB}$) and $128\text{k}$-context KV memory \textbf{7.52$\times$}, outperforming Dropped-11-Layers Null ($\text{PPL}=103.88$) and Even-Harmonic $(2,\dots,20)$ SSM ($\text{PPL}=58.89$) at \textbf{55.21} (\texttt{FP16}) / \textbf{56.72} (\texttt{MX-W4A4}) while retaining $50.0\%$ \texttt{INT4} multi-needle recall.
+  \item \textbf{Native \texttt{GGUF v3} Surgery on \texttt{Qwen4-35B-A3B} ($1\text{M}$ Context):} Binary inspection of \texttt{Qwen4-35B-A3B} (\texttt{qwen4exp}, $41$ hybrid DeltaNet-SSM / GQA / $256$-expert MoE blocks) uncovers up to \textbf{538.0$\times$} channel skew inside \texttt{FP32} \texttt{attn\_k\_norm.weight} (\texttt{blk.35}). Applying Theorem~2(2) and streaming \texttt{Q8\_0}$\to$\texttt{Q4\_K} super-block compression preserves \texttt{FP32} $Q^\top K$ dot products to $<10^{-6}$ while reducing \texttt{Q4\_0} KV quantization distortion and Shard-1 memory footprint for native \texttt{llama.cpp} / LM Studio inference.
+\end{itemize}
+
+\begin{thebibliography}{9}
+\bibitem{xiao2023smoothquant} G.~Xiao, J.~Lin, M.~Seznec, H.~Wu, J.~Demouth, and S.~Han, ``SmoothQuant: Accurate and Efficient Post-Training Quantization for Large Language Models,'' in \emph{ICML}, 2023.
+\bibitem{frantar2023gptq} E.~Frantar, S.~Ashkboos, T.~Hoefler, and D.~Alistarh, ``GPTQ: Accurate Post-Training Quantization for Generative Pre-trained Transformers,'' in \emph{ICLR}, 2023.
+\bibitem{lin2024awq} J.~Lin \emph{et al.}, ``AWQ: Activation-aware Weight Quantization for On-Device LLM Compression and Acceleration,'' in \emph{MLSys}, 2024.
+\bibitem{ashkboos2024quarot} S.~Ashkboos \emph{et al.}, ``QuaRot: Outlier-Free 4-Bit Inference in Rotated LLMs,'' in \emph{NeurIPS}, 2024.
+\bibitem{liu2024spinquant} Z.~Liu \emph{et al.}, ``SpinQuant: LLM Quantization with Learned Rotations,'' \emph{arXiv:2405.16406}, 2024.
+\bibitem{xiao2024streamingllm} G.~Xiao, Y.~Tian, B.~Chen, S.~Han, and M.~Lewis, ``Efficient Streaming Language Models with Attention Sinks,'' in \emph{ICLR}, 2024.
+\end{thebibliography}
+
+\end{document}

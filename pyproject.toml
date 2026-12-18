@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "surfaceos"
-version = "1.0.0"
+version = "1.1.0"
 description = "Write-once physical & representational AI/computing SDK by Primorial Systems: Anti-Clumped {2,3} RoPE, Primorial SSMs, 0%-drop INT4 Kerr-Beckmann MoE, Gauge-Folded INT4 KV-caches, and 24-port DtN Schur operators across software (Python/NumPy/PyTorch) and UMA metasurface hardware."
 readme = "README.md"
 license = { text = "Apache-2.0" }
@@ -39,8 +39,9 @@ dependencies = []
 [project.optional-dependencies]
 numpy = ["numpy>=1.22"]
 torch = ["torch>=2.0"]
+llm = ["numpy>=1.22", "torch>=2.0", "transformers>=4.40", "safetensors>=0.4", "huggingface_hub>=0.20"]
 hardware = ["pyserial>=3.5"]
-all = ["numpy>=1.22", "torch>=2.0", "pyserial>=3.5"]
+all = ["numpy>=1.22", "torch>=2.0", "transformers>=4.40", "safetensors>=0.4", "huggingface_hub>=0.20", "pyserial>=3.5"]
 
 [project.urls]
 Homepage = "https://primorialsystems.com"
@@ -51,6 +52,8 @@ Repository = "https://github.com/primorial-systems/surfaceos"
 
 [project.scripts]
 surfaceos-doctor = "surfaceos.cli:main"
+primorial-llm = "surfaceos.llm.cli:main"
+surfaceos-llm = "surfaceos.llm.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
