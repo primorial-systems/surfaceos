@@ -75,7 +75,8 @@ primorial-llm upload-hf ./TinyLlama-1.1B-Primorial-MX-W4A4 --repo-id lonestar108
 primorial-llm optimize-gguf ~/.cache/lm-studio/models/.../model.gguf -o ~/.cache/lm-studio/models/Primorial-Systems/model-optimized
 ```
 
-Pre-optimized open-weight checkpoint on HuggingFace Hub:
+Pre-optimized open-weight checkpoints on HuggingFace Hub:
+- **[`lonestar108/Qwen4-35B-A3B-Primorial-Gauge-Q4K-GGUF`](https://huggingface.co/lonestar108/Qwen4-35B-A3B-Primorial-Gauge-Q4K-GGUF)** (`35.27 GB` native LM Studio / `llama.cpp` `GGUF v3`, `-821 MB` smaller, `11`-layer `QK-Norm` `M-RoPE` gauge folded for `1M`-context KV quantization).
 - **[`lonestar108/TinyLlama-1.1B-Chat-Primorial-MX-W4A4`](https://huggingface.co/lonestar108/TinyLlama-1.1B-Chat-Primorial-MX-W4A4)** (`771 MB` `.safetensors`, `2.72×` smaller than `FP16`, `32 BOPs/MAC = 8×` BOP cut, `+0.085` ΔPPL).
 - Standalone Preprint Paper: [`docs/papers/Capacity_Matched_MX_W4A4_and_RoPE_Gauge_LLM_Optimization.md`](./docs/papers/Capacity_Matched_MX_W4A4_and_RoPE_Gauge_LLM_Optimization.md) (`.tex` / `.pdf`).
 
