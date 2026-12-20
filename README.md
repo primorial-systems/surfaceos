@@ -3,6 +3,7 @@
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-emerald.svg)](https://www.python.org/)
 [![Zero Dependencies](https://img.shields.io/badge/Core_Dependencies-Zero-gold.svg)](./pyproject.toml)
+[![Lean 4 Verified](https://img.shields.io/badge/Lean_4_Proofs-primorial--lean-purple.svg)](https://github.com/primorial-systems/primorial-lean)
 
 **`surfaceos`** (also importable as **`primorial`**) is the open-core Python & hardware library from [**Primorial Systems**](https://primorialsystems.com). It implements the **Substrate Cost & Representational Compression Principle**:
 
@@ -79,6 +80,19 @@ Pre-optimized open-weight checkpoints on HuggingFace Hub:
 - **[`lonestar108/Qwen4-35B-A3B-Primorial-Gauge-Q4K-GGUF`](https://huggingface.co/lonestar108/Qwen4-35B-A3B-Primorial-Gauge-Q4K-GGUF)** (`35.27 GB` native LM Studio / `llama.cpp` `GGUF v3`, `-821 MB` smaller, `11`-layer `QK-Norm` `M-RoPE` gauge folded for `1M`-context KV quantization).
 - **[`lonestar108/TinyLlama-1.1B-Chat-Primorial-MX-W4A4`](https://huggingface.co/lonestar108/TinyLlama-1.1B-Chat-Primorial-MX-W4A4)** (`771 MB` `.safetensors`, `2.72×` smaller than `FP16`, `32 BOPs/MAC = 8×` BOP cut, `+0.085` ΔPPL).
 - Standalone Preprint Paper: [`docs/papers/Capacity_Matched_MX_W4A4_and_RoPE_Gauge_LLM_Optimization.md`](./docs/papers/Capacity_Matched_MX_W4A4_and_RoPE_Gauge_LLM_Optimization.md) (`.tex` / `.pdf`).
+
+---
+
+## Machine-Checked Lean 4 Formal Verification ([`primorial-lean`](https://github.com/primorial-systems/primorial-lean))
+
+The mathematical invariants underlying `surfaceos` Open-Core and *Communications I–IX* are machine-verified in **Lean 4 (`v4.37.1`) + Mathlib4** with **zero `sorry`s** and pure kernel axioms (`[propext, Classical.choice, Quot.sound]`) in our companion public repository [**`primorial-systems/primorial-lean`**](https://github.com/primorial-systems/primorial-lean) (`PrimorialLean/Papers/CommunicationsI_IX.lean`):
+
+| `surfaceos` Open-Core Module | Formally Verified Invariants (`primorial-lean`, `Apache-2.0`) |
+| :--- | :--- |
+| `DiophantineRoPE1D`, `PrimorialRingSSM` | Pairwise-coprime subharmonic freedom (`coprime_subharmonic_freedom`), Diophantine comma chain $1 < \frac{225}{224} < \frac{81}{80} < \frac{64}{63} < \frac{256}{243}$ (`diophantine_comma_hierarchy`), and `41`-float $\to 30{,}030$-step CRT horizon (`twist_and_totient_invariants`) |
+| `DtNSchurLayer2D` | Kirchhoff Laplacian symmetry, zero-row-sum conservation, bond-disorder PSD/SPD invariance (`kirchhoff_bond_disorder_psd`, `kirchhoff_strict_spd_of_pos_shunt`), exact interior Schur complement (`schur_dtn_elimination`), and Tellegen boundary-bulk energy (`tellegen_dtn_bulk_energy_identity`) |
+| `ReciprocalWaveLayer2D` | Exact non-asymptotic finite-$\beta$ contrastive polarization gradient (`contrastive_nudge_polarization_exact`, zero $O(\beta^2)$ error) and $U(1)$ source-phase invariance (`contrastive_gradient_phase_invariance`) |
+| `DarkTrapOptimizer`, `Chiral108GraphLayer` | Curvature-tamed funnel contraction vs. degenerate quintic repulsion (`dark_trap_tamed_funnel_negative_drift`), `12V-24E` planar 3-coloring / Miura-ori Maekawa flat-foldability (`cdtn01_planar_3coloring_and_maekawa_certificate`), skew-gyrator Cayley passivity (`skew_gyrator_cayley_passivity`), and First-Law $\mathrm{COP}_{\mathrm{total}} < 1$ (`closed_box_first_law_and_subunity_cop`) |
 
 ---
 
