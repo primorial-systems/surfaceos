@@ -14,6 +14,7 @@ import surfaceos as sos
 
 class TestSurfaceOSPublicSDK(unittest.TestCase):
     def test_brand_alias_parity(self) -> None:
+        self.assertEqual(sos.__version__, "1.2.0")
         self.assertEqual(sos.__version__, pri.__version__)
         self.assertIs(sos.ExecutionContext, pri.ExecutionContext)
         self.assertIs(sos.KerrBeckmannMoERouter, pri.KerrBeckmannMoERouter)

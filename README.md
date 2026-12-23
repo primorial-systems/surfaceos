@@ -58,9 +58,9 @@ kv      = pri.GaugeFoldedINT4KVCache(head_dim=16, rope_commuting_pairs=True)    
 
 ---
 
-## `primorial-llm` (`surfaceos.llm`) — Open-Core Pretrained LLM & GGUF Optimizer (`v1.1.0`)
+## `primorial-llm` (`surfaceos.llm`) — Open-Core Pretrained LLM & GGUF Optimizer (`v1.2.0`)
 
-`surfaceos` `v1.1.0` includes our zero-shot post-training LLM surgery CLI (`primorial-llm` / `surfaceos-llm`) and standalone scripts (`scripts/optimize_hf_model.py`, `scripts/upload_to_huggingface.py`, `scripts/optimize_gguf_lmstudio.py`) for **HuggingFace / PyTorch** (`331M` to `32.8B` parameters) and **LM Studio / `llama.cpp` GGUF v3**:
+`surfaceos` `v1.2.0` includes our zero-shot post-training LLM surgery CLI (`primorial-llm` / `surfaceos-llm`) and standalone scripts (`scripts/optimize_hf_model.py`, `scripts/upload_to_huggingface.py`, `scripts/optimize_gguf_lmstudio.py`) for **HuggingFace / PyTorch** (`331M` to `32.8B` parameters) and **LM Studio / `llama.cpp` GGUF v3**, plus **8 executed operator quickstart notebooks** (`notebooks/01`–`08`) and the **[SDK & UMA Hardware Manual (`PDF`)](./docs/SurfaceOS_v1.2_SDK_and_Hardware_Manual.pdf)**:
 
 ```bash
 # 1. Inspect activation outliers, t=0 BOS Attention Sinks, and Key skew on any HuggingFace model

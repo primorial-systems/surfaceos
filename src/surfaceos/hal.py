@@ -356,20 +356,81 @@ class UMASerialHardwareDriver:
     def is_physical_hardware_attached(self) -> bool:
         return self._serial_conn is not None
 
-    def send_command(self, cmd: str) -> Dict[str, Any]:
-        """Send a single-line command (`CAL`, `M0`, `M1`, `HEAL`) to the UMA MCU."""
+    @staticmethod
+    def _is_unsolicited_telemetry(pkt: Dict[str, Any]) -> bool:
+        """Return True for periodic streaming frames that are not command replies."""
+        if "cmd" in pkt or "event" in pkt or "status" in pkt or "I_ports" in pkt:
+            return False
+        return ("mode" in pkt or "m" in pkt) and ("grid" in pkt or "g" in pkt)
+
+    def _read_json_reply(self, max_lines: int = 24) -> Optional[Dict[str, Any]]:
+        """Read lines from serial, skipping unsolicited telemetry frames."""
+        if self._serial_conn is None:
+            return None
+        for _ in range(max_lines):
+            raw = self._serial_conn.readline()
+            if not raw:
+                break
+            line = raw.decode("utf-8", errors="replace").strip()
+            if not line.startswith("{"):
+                continue
+            try:
+                pkt = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(pkt, dict) and not self._is_unsolicited_telemetry(pkt):
+                return pkt
+        return None
+
+    def send_command(self, cmd: str | Dict[str, Any]) -> Dict[str, Any]:
+        """Send a single-line text or JSON command (`CAL`, `PING`, `STATUS`, `STREAM`, etc.) to the UMA MCU."""
+        payload = json.dumps(cmd) if isinstance(cmd, dict) else cmd.strip()
         if self._serial_conn is not None:
-            self._serial_conn.write((cmd.strip() + "\n").encode("utf-8"))
-            line = self._serial_conn.readline().decode("utf-8", errors="replace").strip()
-            if line.startswith("{"):
-                return json.loads(line)
-            return {"ok": True, "raw": line, "hardware": True}
+            self._serial_conn.write((payload + "\n").encode("utf-8"))
+            reply = self._read_json_reply(max_lines=24)
+            if reply is not None:
+                return reply
+            return {"ok": True, "raw": "", "hardware": True}
         return {
             "ok": True,
-            "cmd": cmd.strip(),
+            "cmd": payload,
             "hardware": False,
             "simulated_by": f"UMADigitalTwin({self.n_grid}x{self.n_grid}, {self.p_ports}P)",
         }
+
+    def ping(self) -> Dict[str, Any]:
+        """Check hardware MCU liveness via JSON `PING`."""
+        return self.send_command({"cmd": "PING"})
+
+    def status(self) -> Dict[str, Any]:
+        """Query firmware mode, calibration, NVS persistence, and streaming rate."""
+        return self.send_command({"cmd": "STATUS"})
+
+    def set_stream_mode(
+        self,
+        enabled: bool = True,
+        fast: bool = True,
+        compact: bool = True,
+        hz: int = 25,
+    ) -> Dict[str, Any]:
+        """Configure MCU telemetry streaming rate and compact >=20 FPS JSON framing."""
+        return self.send_command(
+            {
+                "cmd": "STREAM",
+                "enabled": bool(enabled),
+                "fast": bool(fast),
+                "compact": bool(compact),
+                "hz": int(max(1, min(60, hz))),
+            }
+        )
+
+    def save_calibration(self) -> Dict[str, Any]:
+        """Persist active baseline calibration to ESP32 NVS flash."""
+        return self.send_command({"cmd": "CAL_SAVE"})
+
+    def load_calibration(self) -> Dict[str, Any]:
+        """Restore baseline calibration from ESP32 NVS flash."""
+        return self.send_command({"cmd": "CAL_LOAD"})
 
     def measure_port_currents(
         self, port_voltages_kxP: Sequence[Sequence[float]]
@@ -377,12 +438,40 @@ class UMASerialHardwareDriver:
         if self._serial_conn is not None:
             payload = json.dumps({"cmd": "DTN", "V": [list(row) for row in port_voltages_kxP]})
             self._serial_conn.write((payload + "\n").encode("utf-8"))
-            line = self._serial_conn.readline().decode("utf-8", errors="replace").strip()
-            if line.startswith("{"):
-                resp = json.loads(line)
-                if "I_ports" in resp and "phi_grid" in resp:
+            for _ in range(24):
+                raw = self._serial_conn.readline()
+                if not raw:
+                    break
+                line = raw.decode("utf-8", errors="replace").strip()
+                if not line.startswith("{"):
+                    continue
+                try:
+                    resp = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(resp, dict) and "I_ports" in resp and "phi_grid" in resp:
                     return resp["I_ports"], resp["phi_grid"]
         return self.twin.measure_port_currents(port_voltages_kxP)
+
+
+_HARDWARE_BACKEND_FACTORIES: Dict[str, Any] = {}
+
+
+def register_hardware_backend(backend_name: str, driver_factory: Any) -> None:
+    """Register an external or enterprise hardware driver factory for `ExecutionContext`."""
+    if not backend_name.startswith("hardware:"):
+        raise ValueError("Registered hardware backend names must start with 'hardware:'")
+    _HARDWARE_BACKEND_FACTORIES[backend_name] = driver_factory
+
+
+def unregister_hardware_backend(backend_name: str) -> None:
+    """Remove a previously registered hardware backend factory."""
+    _HARDWARE_BACKEND_FACTORIES.pop(backend_name, None)
+
+
+def list_registered_hardware_backends() -> Tuple[str, ...]:
+    """Return registered dynamic hardware backend names."""
+    return tuple(sorted(_HARDWARE_BACKEND_FACTORIES.keys()))
 
 
 class ExecutionContext:
@@ -417,9 +506,13 @@ class ExecutionContext:
         precision: str = "int4",
     ) -> None:
         if backend not in self.VALID_BACKENDS:
-            raise ValueError(
-                f"Unknown backend '{backend}'. Choose from {self.VALID_BACKENDS}."
-            )
+            if backend.startswith("hardware:"):
+                from .enterprise import load_enterprise
+                load_enterprise()
+            if backend not in _HARDWARE_BACKEND_FACTORIES:
+                raise ValueError(
+                    f"Unknown backend '{backend}'. Choose from {self.VALID_BACKENDS + list_registered_hardware_backends()}."
+                )
         self.requested_backend = backend
         self.modality = modality
         self.dofs = dofs
@@ -444,13 +537,22 @@ class ExecutionContext:
         else:
             self.active_backend = backend
 
-        self._hw_drivers: Dict[Tuple[int, int], UMASerialHardwareDriver] = {}
+        self._hw_drivers: Dict[Any, Any] = {}
 
     @property
     def is_hardware_mode(self) -> bool:
         return self.active_backend.startswith("hardware:")
 
-    def get_hardware_driver(self, n_grid: int = 15, p_ports: int = 24) -> UMASerialHardwareDriver:
+    def get_hardware_driver(self, n_grid: int = 15, p_ports: int = 24) -> Any:
+        if self.active_backend in _HARDWARE_BACKEND_FACTORIES:
+            reg_key = (self.active_backend, n_grid, p_ports)
+            if reg_key not in self._hw_drivers:
+                factory = _HARDWARE_BACKEND_FACTORIES[self.active_backend]
+                self._hw_drivers[reg_key] = factory(
+                    port=self.serial_port,
+                    fallback_to_twin=self.fallback_to_twin,
+                )
+            return self._hw_drivers[reg_key]
         if self.active_backend == "hardware:uma64":
             n_grid, p_ports = 8, 16
         elif self.active_backend == "hardware:uma169":
