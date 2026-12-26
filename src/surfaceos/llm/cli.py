@@ -47,7 +47,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p_gg.add_argument("--no-q4k-repack", action="store_true", help="Only apply lossless FP32 QK-Norm M-RoPE gauge without Q8_0->Q4_K repacking.")
     p_gg.add_argument("--json-out", default=None, help="Optional JSON receipt output file.")
 
+    # Optional Enterprise Plugin CLI Extension Hook (0 proprietary identifiers in Open-Core)
+    from ..enterprise import load_enterprise
+
+    ent = load_enterprise()
+    reg_fn = getattr(ent, "register_enterprise_llm_cli", None) if ent is not None else None
+    if callable(reg_fn):
+        reg_fn(sub)
+
     args = parser.parse_args(argv)
+    if hasattr(args, "func") and callable(args.func):
+        return int(args.func(args))
 
     if args.cmd == "inspect":
         import torch

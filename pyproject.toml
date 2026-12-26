@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "surfaceos"
-version = "1.2.0"
+version = "1.3.0"
 description = "Write-once physical & representational AI/computing SDK by Primorial Systems: Anti-Clumped {2,3} RoPE, Primorial SSMs, 0%-drop INT4 Kerr-Beckmann MoE, Gauge-Folded INT4 KV-caches, and 24-port DtN Schur operators across software (Python/NumPy/PyTorch) and UMA metasurface hardware."
 readme = "README.md"
 license = { text = "Apache-2.0" }

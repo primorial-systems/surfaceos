@@ -12,7 +12,16 @@ Provides post-training compression & surgical optimization tools for both:
 
 from __future__ import annotations
 
-__all__ = []
+from ..enterprise import has_enterprise, load_enterprise, require_enterprise
+
+
+def enterprise_llm():
+    """Return the unified Enterprise LLM module when `surfaceos-enterprise` is installed."""
+    pro = require_enterprise("SurfaceOS-Enterprise LLM Suite")
+    return getattr(pro, "llm", pro)
+
+
+__all__ = ["has_enterprise", "load_enterprise", "require_enterprise", "enterprise_llm"]
 
 try:
     import numpy as _np  # noqa: F401

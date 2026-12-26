@@ -58,9 +58,9 @@ kv      = pri.GaugeFoldedINT4KVCache(head_dim=16, rope_commuting_pairs=True)    
 
 ---
 
-## `primorial-llm` (`surfaceos.llm`) — Open-Core Pretrained LLM & GGUF Optimizer (`v1.2.0`)
+## `primorial-llm` (`surfaceos.llm`) — Open-Core Pretrained LLM & GGUF Optimizer (`v1.3.0`)
 
-`surfaceos` `v1.2.0` includes our zero-shot post-training LLM surgery CLI (`primorial-llm` / `surfaceos-llm`) and standalone scripts (`scripts/optimize_hf_model.py`, `scripts/upload_to_huggingface.py`, `scripts/optimize_gguf_lmstudio.py`) for **HuggingFace / PyTorch** (`331M` to `32.8B` parameters) and **LM Studio / `llama.cpp` GGUF v3**, plus **8 executed operator quickstart notebooks** (`notebooks/01`–`08`) and the **[SDK & UMA Hardware Manual (`PDF`)](./docs/SurfaceOS_v1.2_SDK_and_Hardware_Manual.pdf)**:
+`surfaceos` `v1.3.0` includes our zero-shot post-training LLM surgery CLI (`primorial-llm` / `surfaceos-llm`) and standalone scripts (`scripts/optimize_hf_model.py`, `scripts/upload_to_huggingface.py`, `scripts/optimize_gguf_lmstudio.py`) for **HuggingFace / PyTorch** (`331M` to `56.4B` parameters) and **LM Studio / `llama.cpp` GGUF v3**, zero-code-change plugin auto-discovery (`surfaceos.llm_plugins`) for licensed `SurfaceOS-Enterprise` environments, **8 executed operator quickstart notebooks** (`notebooks/01`–`08`), and the **[SDK & UMA Hardware Manual (`PDF`)](./docs/SurfaceOS_v1.2_SDK_and_Hardware_Manual.pdf)**:
 
 ```bash
 # 1. Inspect activation outliers, t=0 BOS Attention Sinks, and Key skew on any HuggingFace model
@@ -77,6 +77,7 @@ primorial-llm optimize-gguf ~/.cache/lm-studio/models/.../model.gguf -o ~/.cache
 ```
 
 Pre-optimized open-weight checkpoints on HuggingFace Hub:
+- **[`lonestar108/Qwen4-35B-A3B-Primorial-Sub8pct-GGUF`](https://huggingface.co/lonestar108/Qwen4-35B-A3B-Primorial-Sub8pct-GGUF)** (`15.81 GiB` language / `17.87 GB` w/ `mmproj-BF16` = **`7.53%` of `FP32` [`13.29×` vs `FP32`, `2.025×` smaller than `Q4_K`], `2.41 bpw`** — `56.38B`-parameter native Apple Metal / LM Studio / `llama.cpp` `GGUF v3` running at `1M` context on `24 GB` / `32 GB` unified RAM).
 - **[`lonestar108/Qwen4-35B-A3B-Primorial-Gauge-Q4K-GGUF`](https://huggingface.co/lonestar108/Qwen4-35B-A3B-Primorial-Gauge-Q4K-GGUF)** (`35.27 GB` native LM Studio / `llama.cpp` `GGUF v3`, `-821 MB` smaller, `11`-layer `QK-Norm` `M-RoPE` gauge folded for `1M`-context KV quantization).
 - **[`lonestar108/TinyLlama-1.1B-Chat-Primorial-MX-W4A4`](https://huggingface.co/lonestar108/TinyLlama-1.1B-Chat-Primorial-MX-W4A4)** (`771 MB` `.safetensors`, `2.72×` smaller than `FP16`, `32 BOPs/MAC = 8×` BOP cut, `+0.085` ΔPPL).
 - Standalone Preprint Paper: [`docs/papers/Capacity_Matched_MX_W4A4_and_RoPE_Gauge_LLM_Optimization.md`](./docs/papers/Capacity_Matched_MX_W4A4_and_RoPE_Gauge_LLM_Optimization.md) (`.tex` / `.pdf`).
@@ -103,13 +104,14 @@ Primorial Systems maintains a clear two-tier architecture matching our open scie
 | Capability Area | **`surfaceos` Open-Core (`Apache-2.0`, This Repo)** | **`SurfaceOS-Enterprise` (`surfaceos_pro`, Commercial / NDA)** |
 | :--- | :--- | :--- |
 | **Write-Once HAL & Hardware** | `ExecutionContext` (`auto`, `python`, `numpy`, `torch`, `hardware:usb`, `hardware:twin`), `SubstrateAdvisor`, `Day-1 5×5` & `UMA-64` Serial Driver | `64 GSa/s` On-Die Chiplet Driver, Automated `Super-Q` Backplane Trim, Closed-Loop First-Law Calorimetry Controller, `UMA-169` Multi-Board 3D Cube Bus |
+| **Unified 4-Rung LLM Compression & Compact Training** | **Rung 1 (`~30–35%` Size, `0`-Shot):** `primorial-llm` `32-BOP` `MX-W4A4` (`8×` BOP cut), lossless `1M`-context `RoPE`/`M-RoPE` `QK-Norm` KV gauge surgery, and public HuggingFace / `GGUF v3` checkpoints | **Rung 2 (`< 10%` `FP16` SafeTensors & `7.53%` `FP32` `56.4B` MoE Native Metal `GGUF v3` + `9.14×` `3-Bit` KV + `79.9 tok/s` Metal `W4A4` + `50%` `O(1)` `PrimorialRingSSM` KV Hybrid)**, **Rung 3 (`105×` `< 1%` Teacher-to-Wave-Ternary Distillation)**, and **Rung 4 (`10%` $\to$ `0.36%` `FP16` [`277×` shrink] Compact Wave-Cavity & `DtN` Episodic Pretraining beating `100%` dense Transformer PPL)** (*USPTO Patent Pending*) |
 | **Low-Bit Quantization & PDEs** | `INT4`/`INT8` Flash & $\Delta\Sigma$ Slices, `32-BOP` `MX-W4A4Linear`, `RoPE`-Commuting `GaugeFoldedINT4KVCache` | **`INT4 → 10⁻¹² FP64` Certified Scientific PDE Notay-FCG Co-Processor**, `DataMUX-F1` `[3,5,7]` 3-PDE Bus, **`W4A4G4` Nonlinear Training Engine** |
 | **Sequence, `SSM` & `RoPE`** | `DiophantineRoPE1D` (`{2,3}`+Golden), `PrimeRootVideoRoPE3D`, `PrimorialRingSSM` (`6.47B` CRT horizon), `PrimorialLinearAttention`, `DivisorHasseEmbedding` | **Non-Abelian `[3,5,7]` Artin $\mathcal{B}_3$ Clutched Braid `SSM`** (`TC^0`-breaking state tracking) & `+24 dB` Off-Lattice Spectral-Silence Glitch Filter |
 | **`MoE` Routing & Test-Time Search** | Single-Node `0.0%`-Drop `INT4` `KerrBeckmannMoERouter` + Live GPU-Outage Rerouting | **Multi-Node `EP=16` Two-Tier NIC+FFN InfiniBand Optimizer (`7.0×` traffic cut)**, **Murray ($\mu=4/3$) Dynamic Rank Morphogenesis**, **Latent Token-Tree Aharonov–Bohm Homotopy `MCTS` & Counterexample Vortex Nucleation** |
 | **Diffusion, GNNs & Continual Editing** | Foundational Operator-Split `DarkTrapOptimizer` & `Chiral108GraphLayer` | **`2-Hop` Waveguide Kempe Discrete Diffusion & `2.96×` Chiral Speculative Decoder**, **Port-$\Sigma$ Multi-Agent Rogue Quarantine**, **`{2,3}`-Transparent `[5,7,11]` Homeostatic Model Knowledge Editor (`0%` syntax forgetting)** |
 | **Implicit Layers, Self-Healing, 3D & Quantum** | 2D `DtNSchurLayer2D`, `ReciprocalWaveLayer2D` (`Wave-XOR`), 2D `PlaquetteVortexRegister2D` (`36%` noise plateau) | **Theorem 1 `128×`-Memory-Cut `INT8` Implicit `DEQ` Trainer**, **Live `50%`-Dead Weight Self-Healing & Murray Angiogenesis**, **4D Mirror-Free Time-Refraction**, **Passive-Pedestal $\mathcal{PT}$ $\text{EP}_2/\text{EP}_3$ (`+459×` SNR) Heads**, **`2-Bit` 3D Hopfion Pointer Machine**, **`24`-Skin Occluded 3D `DtN` World Model & `19:1` 3D Faraday Peeling**, **`4 K` `[2,3,5,7]` Qutrit / $108^\circ$ JJA Engine** |
 
-When `surfaceos-enterprise` is installed in an authorized environment, `surfaceos` discovers it automatically (`sos.has_enterprise() == True`) with zero code changes. For Enterprise licensing, `UMA-169` Developer Workstations, or SBIR/Defense teaming, visit **[primorialsystems.com](https://primorialsystems.com/#contact)**.
+When `surfaceos-enterprise` (`v1.3.0+`) is installed in an authorized environment, `surfaceos` discovers it automatically (`sos.has_enterprise() == True`, `sos.llm.enterprise_llm()`) and extends `primorial-llm` across all 4 rungs with zero code changes. For Enterprise licensing, `UMA-169` Developer Workstations, or SBIR/Defense teaming, visit **[primorialsystems.com](https://primorialsystems.com/#contact)**.
 
 ---
 

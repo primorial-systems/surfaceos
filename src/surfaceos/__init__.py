@@ -9,7 +9,7 @@ Program once against `ExecutionContext` and run seamlessly on commodity CPUs/GPU
 
 from __future__ import annotations
 
-__version__ = "1.2.0"
+__version__ = "1.3.0"
 
 from .enterprise import (
     EnterpriseFeatureError,
@@ -98,4 +98,15 @@ __all__ = [
     "load_enterprise",
     "require_enterprise",
     "enterprise_status",
+    "llm",
 ]
+
+
+def __getattr__(name: str):
+    if name == "llm":
+        import importlib
+
+        mod = importlib.import_module(".llm", __name__)
+        globals()["llm"] = mod
+        return mod
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

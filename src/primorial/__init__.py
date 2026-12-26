@@ -10,4 +10,4 @@ with 100% identical Write-Once classes and ExecutionContext behavior.
 """
 
 from surfaceos import *  # noqa: F401,F403
-from surfaceos import __all__, __version__  # noqa: F401
+from surfaceos import __all__, __getattr__, __version__  # noqa: F401

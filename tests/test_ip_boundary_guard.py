@@ -36,6 +36,11 @@ FORBIDDEN_CODE_IDENTIFIERS = (
     "TrainedDtN3DWorldPredictor",
     "benchmark_cryogenic_josephson_qutrit_bus_and_108_jja",
     "CrownSurface",
+    "ResoWave",
+    "SeedFieldLinear",
+    "HoloDB",
+    "FWHT256",
+    "PrimorialIPFirewall",
 )
 
 FORBIDDEN_FILE_EXTENSIONS = (
