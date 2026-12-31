@@ -6,6 +6,9 @@ Operators that execute identically on representational software (`backend="pytho
 `"numpy"`, `"torch"`) OR attached Primorial UMA physical surfaces (`backend="hardware:usb"`,
 `"hardware:uma64"`, `"hardware:uma169"`, `"hardware:twin"`):
 - `DtNSchurLayer2D`: 12/16/24-port Dirichlet-to-Neumann Schur operator & Kron bridge finder
+- `BoundedOscillatorSchurNetwork`: Frequency-domain dynamic DtN Schur boundary
+  impedance `L_eff(s)`, optimal ring-size selector `N* in [12, 16]`, and
+  structural-memory thermodynamic minimum work bound `W_struct` (`P012`)
 - `ReciprocalWaveLayer2D`: 2D complex-symmetric wave interference & Wave-XOR gate
 - `PlaquetteVortexRegister2D`: Blind `2x2` plaquette phase-winding symbolic register
   (`w_{r,c} in Z`, `100%` symbolic plateau across `0% -> 36%` wave disorder & `INT4`)
@@ -14,11 +17,14 @@ Operators that execute identically on representational software (`backend="pytho
 from __future__ import annotations
 
 import cmath
+from dataclasses import dataclass
 import math
+import random
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from .hal import ExecutionContext, UMADigitalTwin
+from .hal import ExecutionContext, UMADigitalTwin, build_perimeter_port_incidence
 from .quant import quantize_signed_b_bit
+from .relaxation import chow_liu_tree_entropy as _chow_liu_tree_entropy
 
 
 def build_orthonormal_fourier_modes(p_ports: int = 24) -> List[List[float]]:
@@ -126,6 +132,350 @@ class DtNSchurLayer2D:
                         sub[i][j] -= f * sub[k][j]
                     rhs[i] -= f * rhs[k]
         return max(0.0, rhs[idx_a])
+
+    def to_bounded_oscillator_network(
+        self,
+        mass: float = 1.0,
+        damping: float = 1.0,
+        sigma_grid: Optional[Sequence[Sequence[float]]] = None,
+    ) -> "BoundedOscillatorSchurNetwork":
+        """Build a `BoundedOscillatorSchurNetwork` over the `P` boundary ports + interior."""
+        surf = self._active_surface(sigma_grid)
+        grid = surf.twin.sigma_grid if hasattr(surf, "twin") else surf.sigma_grid
+        n = self.n_grid
+        p_cnt = self.p_ports
+        perim, port_of_k = build_perimeter_port_incidence(n, p_cnt)
+        perim_idx = {rc: k for k, rc in enumerate(perim)}
+        int_nodes = [(r, c) for r in range(1, n - 1) for c in range(1, n - 1)]
+        int_idx = {rc: m for m, rc in enumerate(int_nodes)}
+
+        def node_id(r: int, c: int) -> int:
+            if (r, c) in perim_idx:
+                return port_of_k[perim_idx[(r, c)]]
+            return p_cnt + int_idx[(r, c)]
+
+        total = p_cnt + len(int_nodes)
+        lap = [[0.0] * total for _ in range(total)]
+        for r in range(n):
+            for c in range(n):
+                u = node_id(r, c)
+                su = grid[r][c]
+                for nr, nc in ((r + 1, c), (r, c + 1)):
+                    if nr < n and nc < n:
+                        v = node_id(nr, nc)
+                        if u != v:
+                            g = 0.5 * (su + grid[nr][nc])
+                            lap[u][u] += g
+                            lap[v][v] += g
+                            lap[u][v] -= g
+                            lap[v][u] -= g
+                if u >= p_cnt and self.gamma_leak > 0.0:
+                    lap[u][u] += self.gamma_leak
+
+        return BoundedOscillatorSchurNetwork(
+            laplacian=lap,
+            boundary_indices=list(range(p_cnt)),
+            mass=mass,
+            damping=damping,
+        )
+
+    def dynamic_dtn_schur(
+        self,
+        s: complex,
+        mass: float = 1.0,
+        damping: float = 1.0,
+        sigma_grid: Optional[Sequence[Sequence[float]]] = None,
+    ) -> List[List[complex]]:
+        """Frequency-domain `P x P` DtN Schur impedance `L_eff(s)` for this surface."""
+        net = self.to_bounded_oscillator_network(
+            mass=mass, damping=damping, sigma_grid=sigma_grid
+        )
+        return net.dynamic_dtn_schur(s)
+
+
+def _solve_complex_linear_multi(
+    mat: Sequence[Sequence[complex]],
+    rhs_cols: Sequence[Sequence[complex]],
+) -> List[List[complex]]:
+    """Solve `A X = B` for complex matrix `A` and column list `B` via partial pivoting."""
+    n = len(mat)
+    if n == 0:
+        return [[] for _ in rhs_cols]
+    k_cols = len(rhs_cols)
+    a = [[complex(mat[i][j]) for j in range(n)] for i in range(n)]
+    b = [[complex(rhs_cols[c][i]) for c in range(k_cols)] for i in range(n)]
+
+    for k in range(n):
+        piv_row = max(range(k, n), key=lambda r: abs(a[r][k]))
+        if abs(a[piv_row][k]) < 1e-15:
+            raise ValueError("Matrix is singular or ill-conditioned in dynamic DtN Schur solve")
+        if piv_row != k:
+            a[k], a[piv_row] = a[piv_row], a[k]
+            b[k], b[piv_row] = b[piv_row], b[k]
+
+        piv = a[k][k]
+        for i in range(k + 1, n):
+            factor = a[i][k] / piv
+            if factor == 0j:
+                continue
+            for j in range(k, n):
+                a[i][j] -= factor * a[k][j]
+            for c in range(k_cols):
+                b[i][c] -= factor * b[k][c]
+
+    sols = [[0j] * n for _ in range(k_cols)]
+    for i in range(n - 1, -1, -1):
+        diag = a[i][i]
+        for c in range(k_cols):
+            acc = b[i][c]
+            for j in range(i + 1, n):
+                acc -= a[i][j] * sols[c][j]
+            sols[c][i] = acc / diag
+    return sols
+
+
+@dataclass(frozen=True)
+class RingSizeSelectionResult:
+    """Output of the P012 domain-clamped optimal oscillator ring-size selector."""
+
+    optimal_n: int
+    tolerance_by_n: Dict[int, float]
+    saddle_barrier_by_n: Dict[int, float]
+
+
+def select_optimal_ring_size(
+    candidate_sizes: Sequence[int] = (5, 8, 12, 14, 16, 24, 30),
+    coupling_k: float = 1.0,
+    damping_gamma: float = 1.0,
+    target_survival: float = 0.50,
+    n_trials: int = 400,
+    seed: int = 42,
+) -> RingSizeSelectionResult:
+    """
+    Select the oscillator ring size `N*` maximizing frequency-spread tolerance (`P012` Sec. 3):
+    balances baseline winding phase load (`sin(2*pi/N)`) against random-walk detuning
+    accumulation (`~ sqrt(N)`), peaking cleanly in `N* in [12, 16]`.
+    """
+    if coupling_k <= 0.0 or damping_gamma <= 0.0:
+        raise ValueError("coupling_k and damping_gamma must be strictly positive")
+    if not (0.0 < target_survival < 1.0):
+        raise ValueError("target_survival must lie in (0, 1)")
+
+    rng = random.Random(seed)
+    tol_by_n: Dict[int, float] = {}
+    barrier_by_n: Dict[int, float] = {}
+
+    for n_raw in candidate_sizes:
+        n_ring = int(n_raw)
+        if n_ring < 4:
+            raise ValueError(f"Ring size must be >= 4, got {n_ring}")
+        barrier_by_n[n_ring] = BoundedOscillatorSchurNetwork.ring_saddle_barrier(
+            n_ring, coupling_k=coupling_k
+        )
+
+        # Draw zero-mean standard-normal frequency ensembles once per ring size
+        draws: List[List[float]] = []
+        for _ in range(n_trials):
+            vec = [rng.gauss(0.0, 1.0) for _ in range(n_ring)]
+            mu = sum(vec) / float(n_ring)
+            draws.append([v - mu for v in vec])
+
+        lo, hi = 0.01, 1.0
+        for _ in range(18):
+            mid = 0.5 * (lo + hi)
+            scale = mid * coupling_k / damping_gamma
+            survived = 0
+            for row in draws:
+                s_cum: List[float] = []
+                acc = 0.0
+                for dw in row:
+                    acc -= damping_gamma * scale * dw
+                    s_cum.append(acc)
+                s_max = max(s_cum)
+                s_min = min(s_cum)
+                if (s_max - s_min) > 2.0 * coupling_k:
+                    continue
+                phase_span = 0.0
+                for si in s_cum:
+                    arg = max(-1.0, min(1.0, 1.0 - (s_max - si) / coupling_k))
+                    phase_span += math.asin(arg)
+                if phase_span >= 2.0 * math.pi:
+                    survived += 1
+            if (survived / float(n_trials)) >= target_survival:
+                lo = mid
+            else:
+                hi = mid
+
+        tol_by_n[n_ring] = round(0.5 * (lo + hi), 4)
+
+    best_n = max(tol_by_n, key=lambda n_sz: tol_by_n[n_sz])
+    return RingSizeSelectionResult(
+        optimal_n=best_n,
+        tolerance_by_n=tol_by_n,
+        saddle_barrier_by_n=barrier_by_n,
+    )
+
+
+class BoundedOscillatorSchurNetwork:
+    """
+    Markov-blanket 2nd-order oscillator network (`P012`) with dynamic DtN Schur
+    reduction `L_eff(s)`, optimal ring-size selector `N* in [12, 16]`, structural-memory
+    thermodynamic work bound `W_struct`, and non-negative Chow-Liu Bethe entropy (`P071`).
+    """
+
+    def __init__(
+        self,
+        laplacian: Sequence[Sequence[float]],
+        boundary_indices: Sequence[int],
+        mass: float = 1.0,
+        damping: float = 1.0,
+    ) -> None:
+        rows = [[float(v) for v in row] for row in laplacian]
+        n = len(rows)
+        if n == 0 or any(len(r) != n for r in rows):
+            raise ValueError("laplacian must be a non-empty square matrix")
+        self.L: List[List[float]] = [
+            [0.5 * (rows[i][j] + rows[j][i]) for j in range(n)] for i in range(n)
+        ]
+        self.n = n
+        self.boundary = [int(i) for i in boundary_indices]
+        if any(i < 0 or i >= n for i in self.boundary):
+            raise ValueError("boundary_indices out of range")
+        if len(set(self.boundary)) != len(self.boundary):
+            raise ValueError("boundary_indices must be unique")
+        b_set = set(self.boundary)
+        self.interior = [i for i in range(n) if i not in b_set]
+        self.mass = float(mass)
+        self.damping = float(damping)
+
+    def inertial_admittance(self, s: complex) -> complex:
+        """Return scalar inertial-viscoelastic dispersion `D(s) = m * s^2 + gamma * s`."""
+        sc = complex(s)
+        return self.mass * (sc * sc) + self.damping * sc
+
+    def dynamic_dtn_schur(self, s: complex) -> List[List[complex]]:
+        """
+        Compute the frequency-domain DtN Schur boundary impedance matrix:
+            L_eff(s) = L_BB - L_BI (L_II + (m * s^2 + gamma * s) * I)^{-1} L_IB.
+        """
+        b_idx = self.boundary
+        i_idx = self.interior
+        nb = len(b_idx)
+        ni = len(i_idx)
+
+        l_bb: List[List[complex]] = [
+            [complex(self.L[b_idx[r]][b_idx[c]]) for c in range(nb)] for r in range(nb)
+        ]
+        if ni == 0:
+            return l_bb
+
+        d_s = self.inertial_admittance(s)
+        l_ii: List[List[complex]] = [
+            [
+                complex(self.L[i_idx[r]][i_idx[c]]) + (d_s if r == c else 0j)
+                for c in range(ni)
+            ]
+            for r in range(ni)
+        ]
+        # Columns of L_IB (each column corresponds to one boundary index)
+        l_ib_cols: List[List[complex]] = [
+            [complex(self.L[i_idx[r]][b_idx[c]]) for r in range(ni)] for c in range(nb)
+        ]
+        sol_cols = _solve_complex_linear_multi(l_ii, l_ib_cols)
+
+        for r in range(nb):
+            bi_row = [complex(self.L[b_idx[r]][i_idx[m]]) for m in range(ni)]
+            for c in range(nb):
+                col = sol_cols[c]
+                l_bb[r][c] -= sum(bi_row[m] * col[m] for m in range(ni))
+        return l_bb
+
+    def schur_boundary_response(
+        self,
+        s: complex,
+        boundary_forcing: Sequence[complex],
+    ) -> List[complex]:
+        """
+        Solve `(L_eff(s) + (m * s^2 + gamma * s) * I) x_B = u_B` on the boundary ports,
+        matching the full-network projection `((L + D(s) * I)^{-1} u_full)_B`.
+        """
+        nb = len(self.boundary)
+        if len(boundary_forcing) != nb:
+            raise ValueError(f"Expected {nb} boundary forcing entries, got {len(boundary_forcing)}")
+        l_eff = self.dynamic_dtn_schur(s)
+        d_s = self.inertial_admittance(s)
+        sys_b = [
+            [l_eff[r][c] + (d_s if r == c else 0j) for c in range(nb)]
+            for r in range(nb)
+        ]
+        return _solve_complex_linear_multi(sys_b, [[complex(v) for v in boundary_forcing]])[0]
+
+    @staticmethod
+    def ring_saddle_barrier(n_ring: int, coupling_k: float = 1.0) -> float:
+        """Exact `q = 1` phase-slip saddle energy barrier `Delta_E(N)` on an `N`-unit ring."""
+        if n_ring < 4:
+            raise ValueError("n_ring must be >= 4")
+        return float(coupling_k) * (
+            n_ring * math.cos(2.0 * math.pi / n_ring)
+            - (n_ring - 2) * math.cos(math.pi / (n_ring - 2))
+        )
+
+    @staticmethod
+    def winding_eigenvalue_scale(q: int, n_ring: int) -> float:
+        """Linearized relaxation rescaling factor `cos(2 * pi * q / N)` for winding `q`."""
+        if n_ring <= 0:
+            raise ValueError("n_ring must be positive")
+        return math.cos(2.0 * math.pi * float(q) / float(n_ring))
+
+    @staticmethod
+    def select_optimal_ring_size(
+        candidate_sizes: Sequence[int] = (5, 8, 12, 14, 16, 24, 30),
+        coupling_k: float = 1.0,
+        damping_gamma: float = 1.0,
+        target_survival: float = 0.50,
+        n_trials: int = 400,
+        seed: int = 42,
+    ) -> RingSizeSelectionResult:
+        """Select optimal ring size `N* in [12, 16]` maximizing detuning tolerance."""
+        return select_optimal_ring_size(
+            candidate_sizes=candidate_sizes,
+            coupling_k=coupling_k,
+            damping_gamma=damping_gamma,
+            target_survival=target_survival,
+            n_trials=n_trials,
+            seed=seed,
+        )
+
+    @staticmethod
+    def structural_memory_min_work(
+        delta_couplings: Sequence[float],
+        stiffnesses: Sequence[float],
+        retained_nats: float,
+        kT: float = 1.0,
+    ) -> float:
+        """
+        Thermodynamic work lower bound to consolidate structural edge weights (`P012`):
+            W_struct >= sum_e (Delta K_e)^2 / (2 * kappa_e) + k_B * T * I_struct.
+        """
+        dk = [float(v) for v in delta_couplings]
+        kap = [float(v) for v in stiffnesses]
+        if len(dk) != len(kap):
+            raise ValueError("delta_couplings and stiffnesses must have identical length")
+        if any(k <= 0.0 for k in kap):
+            raise ValueError("stiffnesses must be strictly positive")
+        elastic = sum((d * d) / (2.0 * k) for d, k in zip(dk, kap))
+        return float(elastic + float(kT) * max(0.0, float(retained_nats)))
+
+    @staticmethod
+    def chow_liu_tree_entropy(
+        phases_history: Sequence[Sequence[float]],
+        n_bins: int = 8,
+    ) -> float:
+        """
+        Non-negative Chow-Liu maximum-spanning-tree Bethe entropy (`P071`),
+        eliminating negative double-counted cyclic mutual information.
+        """
+        return _chow_liu_tree_entropy(phases_history, n_bins=n_bins)
 
 
 class ReciprocalWaveLayer2D:
